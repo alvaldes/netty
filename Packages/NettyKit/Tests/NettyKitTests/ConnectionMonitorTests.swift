@@ -9,6 +9,8 @@ private final class FakeNetwork: Sendable {
     let probeCount = Mutex(0)
     let allowedSleeps: Int
     let sleepCount = Mutex(0)
+    /// Every duration the monitor asked to sleep, in order.
+    let sleeps = Mutex<[Duration]>([])
     let clock = Mutex(Date(timeIntervalSince1970: 0))
     let wifiName: Mutex<String?>
 
@@ -34,7 +36,8 @@ private final class FakeNetwork: Sendable {
                     continuation.finish()
                 }
             },
-            sleep: { _ in
+            sleep: { duration in
+                self.sleeps.withLock { $0.append(duration) }
                 let count = self.sleepCount.withLock { $0 += 1; return $0 }
                 if count > self.allowedSleeps { throw CancellationError() }
             },
@@ -103,6 +106,91 @@ struct ConnectionMonitorTests {
         let sut = ConnectionMonitor(client: network.client(paths: [noNetwork]))
         await sut.run()
         #expect(sut.path == noNetwork)
+    }
+
+    @Test func aFailedProbeBurstsUntilTheStatusTurnsOffline() async {
+        let network = FakeNetwork(samples: [.reachable(latency: 20), .unreachable, .unreachable, .unreachable],
+                                  allowedSleeps: 10)
+        let sut = ConnectionMonitor(client: network.client())
+        await sut.recheck()
+        #expect(sut.status == .online)
+        await sut.recheck()
+        #expect(sut.status != .offline)
+        await sut.confirmChange()
+        #expect(sut.status == .offline)
+        // The first probe, the slow one and only the two the rules still needed.
+        #expect(network.probeCount.withLock { $0 } == 4)
+    }
+
+    @Test func aGoodProbeWhileOfflineBurstsUntilItIsBackOnline() async {
+        let network = FakeNetwork(samples: [.unreachable, .unreachable, .unreachable,
+                                            .reachable(latency: 20), .reachable(latency: 20)],
+                                  allowedSleeps: 10)
+        let sut = ConnectionMonitor(client: network.client())
+        for _ in 0..<3 { await sut.recheck() }
+        #expect(sut.status == .offline)
+        await sut.recheck()
+        await sut.confirmChange()
+        #expect(sut.status == .online)
+        #expect(network.probeCount.withLock { $0 } == 5)
+    }
+
+    @Test func anAnswerThatAgreesEndsTheBurst() async {
+        let network = FakeNetwork(samples: [.reachable(latency: 20)], allowedSleeps: 10)
+        let sut = ConnectionMonitor(client: network.client())
+        await sut.recheck()
+        await sut.confirmChange()
+        #expect(network.probeCount.withLock { $0 } == 1)
+        #expect(network.sleeps.withLock { $0 }.isEmpty)
+    }
+
+    @Test func offlineChecksComeAtTheShorterInterval() async {
+        let network = FakeNetwork(samples: [.unreachable, .unreachable, .unreachable], allowedSleeps: 3)
+        let sut = ConnectionMonitor(client: network.client())
+        sut.probeInterval = .seconds(60)
+        await sut.run()
+        #expect(sut.status == .offline)
+        #expect(network.sleeps.withLock { $0 }.last == Duration.seconds(2))
+    }
+
+    @Test func aMeteredPathKeepsTheNormalIntervalOffline() async {
+        let metered = NetworkPath(isSatisfied: true, interface: .cellular, isExpensive: true, isConstrained: true)
+        let network = FakeNetwork(samples: [.unreachable, .unreachable, .unreachable], allowedSleeps: 2)
+        let sut = ConnectionMonitor(client: network.client())
+        sut.probeInterval = .seconds(60)
+        await sut.handle(metered)
+        await sut.run()
+        #expect(sut.status == .offline)
+        #expect(network.sleeps.withLock { $0 }.last == Duration.seconds(60))
+    }
+
+    @Test func wakingTheMacProbesAtOnce() async throws {
+        let network = FakeNetwork()
+        let sut = ConnectionMonitor(client: ConnectionClient(
+            probe: {
+                network.probeCount.withLock { $0 += 1 }
+                return .reachable(latency: 20)
+            },
+            paths: { AsyncStream { $0.finish() } },
+            wakeUps: {
+                AsyncStream { continuation in
+                    // Yields once the interval's own probe is done, as a wake up does.
+                    Task {
+                        try? await Task.sleep(for: .milliseconds(50))
+                        continuation.yield(())
+                        continuation.finish()
+                    }
+                }
+            },
+            sleep: { try await Task.sleep(for: $0) },
+            now: { Date() },
+            wifiName: { nil }
+        ))
+        sut.probeInterval = .seconds(1)
+        let running = Task { await sut.run() }
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(network.probeCount.withLock { $0 } >= 2)
+        running.cancel()
     }
 
     @Test func changedRulesApplyToTheNextProbe() async {

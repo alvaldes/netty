@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import Observation
 
@@ -5,6 +6,8 @@ import Observation
 nonisolated public struct ConnectionClient: Sendable {
     public var probe: @Sendable () async -> ProbeSample
     public var paths: @Sendable () -> AsyncStream<NetworkPath>
+    /// Sleep and wake of the Mac: one that just woke up shows a stale status.
+    public var wakeUps: @Sendable () -> AsyncStream<Void>
     public var sleep: @Sendable (Duration) async throws -> Void
     public var now: @Sendable () -> Date
     /// The Wi-Fi network name; `nil` without Location access.
@@ -15,6 +18,7 @@ nonisolated public struct ConnectionClient: Sendable {
     public init(
         probe: @escaping @Sendable () async -> ProbeSample,
         paths: @escaping @Sendable () -> AsyncStream<NetworkPath>,
+        wakeUps: @escaping @Sendable () -> AsyncStream<Void> = { AsyncStream { $0.finish() } },
         sleep: @escaping @Sendable (Duration) async throws -> Void,
         now: @escaping @Sendable () -> Date,
         wifiName: @escaping @Sendable () -> String?,
@@ -22,6 +26,7 @@ nonisolated public struct ConnectionClient: Sendable {
     ) {
         self.probe = probe
         self.paths = paths
+        self.wakeUps = wakeUps
         self.sleep = sleep
         self.now = now
         self.wifiName = wifiName
@@ -35,11 +40,31 @@ nonisolated public struct ConnectionClient: Sendable {
             return await reachable ? .reachable(latency: latency) : .unreachable
         },
         paths: { NetworkPath.updates() },
+        wakeUps: {
+            AsyncStream { continuation in
+                let center = NSWorkspace.shared.notificationCenter
+                let observer = NotificationObserver(center.addObserver(
+                    forName: NSWorkspace.didWakeNotification, object: nil, queue: nil
+                ) { _ in
+                    continuation.yield(())
+                })
+                continuation.onTermination = { _ in center.removeObserver(observer.token) }
+            }
+        },
         sleep: { try await Task.sleep(for: $0) },
         now: { Date() },
         wifiName: { WiFiNetwork.currentName() },
         localAddress: { LocalAddress.ipv4(of: $0) }
     )
+}
+
+/// Keeps a notification token alive across the `@Sendable` closures of a stream.
+private nonisolated final class NotificationObserver: @unchecked Sendable {
+    let token: any NSObjectProtocol
+
+    init(_ token: any NSObjectProtocol) {
+        self.token = token
+    }
 }
 
 /// Probes the connection on an interval and on every network change, and
@@ -56,6 +81,12 @@ public final class ConnectionMonitor {
     /// When the current status started.
     public private(set) var statusSince: Date?
     public var probeInterval: Duration
+    /// The interval used while offline. Being offline is a state the user waits out,
+    /// so it is checked more often than the interval picked in Settings.
+    public var offlineProbeInterval: Duration = .seconds(2)
+    /// The pause between the checks of a burst, short enough to look immediate and
+    /// long enough not to hammer a connection that is still coming back.
+    public var burstDelay: Duration = .milliseconds(250)
     /// Called after the status changes, with the previous status and when it changed.
     public var onStatusChange: ((ConnectionStatus?, ConnectionStatus?, Date) -> Void)?
     public var rules: QualityRules {
@@ -67,6 +98,8 @@ public final class ConnectionMonitor {
     private let client: ConnectionClient
     /// The probe running now; a second caller waits for it instead of probing twice.
     private var inFlight: Task<ProbeSample, Never>?
+    /// The last answer, which decides whether a change needs confirming.
+    private var lastSample: ProbeSample?
 
     public init(client: ConnectionClient = .live, rules: QualityRules = .defaults, probeInterval: Duration = .seconds(10)) {
         self.client = client
@@ -83,12 +116,29 @@ public final class ConnectionMonitor {
                 }
             }
             group.addTask {
+                // A Mac that just woke up shows what it saw before sleeping.
+                for await _ in self.client.wakeUps() {
+                    await self.recheck()
+                    await self.confirmChange()
+                }
+            }
+            group.addTask {
                 while true {
                     await self.recheck()
-                    do { try await self.client.sleep(self.probeInterval) } catch { return }
+                    await self.confirmChange()
+                    do { try await self.client.sleep(self.interval) } catch { return }
                 }
             }
         }
+    }
+
+    /// The pause before the next check. While offline it is the shorter one: the
+    /// return of the connection is what the user is waiting to be told. A metered or
+    /// constrained path pays for every check, so it keeps the interval from Settings.
+    private var interval: Duration {
+        guard status == .offline else { return probeInterval }
+        let isMetered = path.map { $0.isExpensive || $0.isConstrained } ?? false
+        return isMetered ? probeInterval : min(offlineProbeInterval, probeInterval)
     }
 
     /// Probes now. When a probe is already running, waits for its answer instead.
@@ -124,6 +174,27 @@ public final class ConnectionMonitor {
         publish()
     }
 
+    /// Probes back to back while the last answer disagrees with the status shown, so
+    /// a drop or a return is announced after a few hundred milliseconds instead of one
+    /// interval per confirmation. An answer that agrees ends the burst, and the rules
+    /// decide how many confirmations the burst may run.
+    public func confirmChange() async {
+        for _ in 0..<max(rules.failuresToOffline, rules.successesToOnline) {
+            guard lastSample.map(contradictsStatus) == true else { return }
+            do { try await client.sleep(burstDelay) } catch { return }
+            _ = await probe()
+        }
+    }
+
+    /// Whether an answer points at a status other than the one shown.
+    private func contradictsStatus(_ sample: ProbeSample) -> Bool {
+        switch status {
+        case .offline: sample.isReachable
+        case .online, .degraded: !sample.isReachable
+        case nil: false
+        }
+    }
+
     /// Probes and records the answer, or returns the answer of the probe already running.
     private func probe() async -> ProbeSample {
         if let inFlight { return await inFlight.value }
@@ -133,6 +204,7 @@ public final class ConnectionMonitor {
         let sample = await task.value
         inFlight = nil
         evaluator.record(sample)
+        lastSample = sample
         publish()
         return sample
     }
