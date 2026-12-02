@@ -10,7 +10,7 @@ Your network companion in the macOS menu bar. A dot that tells you at a glance w
   <a href="https://www.producthunt.com/products/netty?embed=true&amp;utm_source=badge-featured&amp;utm_medium=badge&amp;utm_campaign=badge-netty"><picture><source media="(prefers-color-scheme: dark)" srcset="https://api.producthunt.com/widgets/embed-image/v1/featured.svg?post_id=1299911&amp;theme=dark&amp;t=1793569209201"><img alt="Netty - A menu bar dot that tells you if you're really online | Product Hunt" width="250" height="54" src="https://api.producthunt.com/widgets/embed-image/v1/featured.svg?post_id=1299911&amp;theme=light&amp;t=1793569209201"></picture></a>
 </p>
 
-> Status: v1.1.0 (not yet notarized). See [`idea.md`](idea.md) for the design spec.
+> Status: v1.2.0 (not yet notarized). See [`idea.md`](idea.md) for the design spec.
 
 | Online | Degraded |
 |---|---|
@@ -20,7 +20,7 @@ Your network companion in the macOS menu bar. A dot that tells you at a glance w
 
 - **Real internet, not just a network.** Netty asks Apple's captive portal check (with Google's as a fallback) whether the internet answers. Wi-Fi without internet or a hotel login page counts as offline.
 - **Green, yellow, red.** Yellow when latency, jitter or packet loss crosses a threshold; red after a few failed checks in a row. Every rule can be changed in Settings › Connection.
-- **Latency, jitter and loss** from a TCP handshake with 1.1.1.1 and 8.8.8.8 every 10 seconds, and right away whenever the network changes or you click the icon: a click confirms a drop or a recovery at once, with the checks the rules need run side by side instead of one per interval.
+- **Latency, jitter and loss** from a TCP handshake with 1.1.1.1 and 8.8.8.8 every 10 seconds, and right away whenever the network changes, the Mac wakes up or you click the icon. A change is confirmed with the checks the rules need run back to back, a moment apart instead of one per interval, and while offline Netty checks every 2 seconds: a drop and a return show up within seconds.
 - **Speed test** with Apple's built-in `networkQuality`: download, upload and responsiveness. It runs when you ask, or on a schedule (off by default; metered networks are skipped).
 - **Notifications** when the connection drops and when it comes back, with how long you were offline. A degraded connection never notifies, and Focus modes are respected.
 - **Update notices:** Netty asks GitHub for the latest release (every day by default; every 6 hours, every week or off in Settings › General) and notifies you once per new version with what it brings. Settings › General lists the changes and marks the version as outdated; click the notification, that mark or the link in the popover to open the release page. It doesn't install anything itself: Homebrew users run `brew upgrade --cask netty`, everyone else downloads the new DMG.

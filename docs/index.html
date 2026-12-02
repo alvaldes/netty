@@ -266,7 +266,7 @@
               <svg class="done" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 5 5 9-10"></path></svg>
             </button>
           </div>
-          <p class="fine">Version 1.1.0, for macOS 26 or later.</p>
+          <p class="fine">Version 1.2.0, for macOS 26 or later.</p>
           <p class="producthunt"><a href="https://www.producthunt.com/products/netty?embed=true&amp;utm_source=badge-featured&amp;utm_medium=badge&amp;utm_campaign=badge-netty" target="_blank" rel="noopener noreferrer"><img alt="Netty - A menu bar dot that tells you if you're really online | Product Hunt" width="250" height="54" src="https://api.producthunt.com/widgets/embed-image/v1/featured.svg?post_id=1299911&amp;theme=dark&amp;t=1793569209201"></a></p>
         </div>
 
@@ -290,7 +290,7 @@
               <span id="demo-target">Answers from this page's server</span>
             </div>
           </div>
-          <p class="demo-note">That's your connection, measured right now in this browser with Netty's own rules. In the menu bar, Netty checks every 10 seconds.</p>
+          <p class="demo-note">That's your connection, measured right now in this browser with Netty's own rules. In the menu bar, Netty checks every 10 seconds, and every 2 while it is offline so it can tell you the moment you are back.</p>
         </div>
       </div>
     </div>
@@ -322,7 +322,7 @@
         <div class="feature">
           <div class="feature-text">
             <h3>It checks the internet, not just your Wi-Fi.</h3>
-            <p>Netty asks Apple's captive portal page and Google's whether the internet really answers, and times a handshake with 1.1.1.1. A click on the icon checks at once and confirms a drop in seconds.</p>
+            <p>Netty asks Apple's captive portal page and Google's whether the internet really answers, and times a handshake with 1.1.1.1. When an answer is bad news, the checks that confirm it run a moment apart instead of one per round, and while you are offline it asks every 2 seconds: a drop and a return show up within seconds, not after half a minute.</p>
           </div>
           <div class="shot-glass glass"><img src="assets/screenshots/popover-online-glass.png" width="320" height="406" alt="Netty's popover: online for 2 hours, latency 24 ms, jitter 3 ms, no loss, last speed test 9.2 down and 19.5 up, Wi-Fi Home, local and public IP"></div>
         </div>
@@ -426,7 +426,7 @@
           </details>
           <details>
             <summary>Does it slow down my connection?</summary>
-            <p>No. A check is a few hundred bytes every 10 seconds. Only a speed test uses real data, tens to hundreds of megabytes, and it runs only when you ask or on a schedule you turn on.</p>
+            <p>No. A check is a few hundred bytes every 10 seconds, and every 2 seconds only while you are offline, when a failing check sends almost nothing. Only a speed test uses real data, tens to hundreds of megabytes, and it runs only when you ask or on a schedule you turn on.</p>
           </details>
           <details>
             <summary>What makes the dot turn yellow?</summary>
@@ -469,7 +469,7 @@
 
   <footer>
     <div class="wrap">
-      <span>Netty 1.1.0</span>
+      <span>Netty 1.2.0</span>
       <a href="https://github.com/alvaldes/netty">Source code</a>
       <a href="https://github.com/alvaldes/netty/issues">Report an issue</a>
       <a href="https://www.gnu.org/licenses/gpl-3.0.html">GPL-3.0</a>

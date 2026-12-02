@@ -11,7 +11,7 @@ struct ConnectionSettings: View {
             SettingsCard(title: "Checks", symbol: "dot.radiowaves.left.and.right",
                          subtitle: "Netty checks whether the internet itself answers, not just your Wi-Fi: a network without internet or a hotel sign-in page counts as offline.") {
                 SettingRow(title: "Check every",
-                           detail: "How often Netty asks the internet for an answer. Opening the popover also checks right away.") {
+                           detail: "How often Netty asks the internet for an answer. While offline it asks every 2 seconds instead, so it tells you as soon as you are back. Opening the popover also checks right away.") {
                     Picker("Check every", selection: $settings.probeInterval) {
                         ForEach(NettySettings.probeIntervals, id: \.self) { Text("\($0) s").tag($0) }
                     }
@@ -42,7 +42,7 @@ struct ConnectionSettings: View {
             SettingsCard(title: "Offline (red) and back", symbol: "wifi.exclamationmark",
                          subtitle: "Waiting for a few checks in a row keeps one lost answer from flipping the icon.") {
                 RuleRow(title: "Offline after",
-                        detail: "Failed checks in a row before the icon turns red. Fewer reacts faster, but a short hiccup may look like an outage.",
+                        detail: "Failed checks in a row before the icon turns red. Fewer reacts faster, but a short hiccup may look like an outage. The checks after a surprising answer run back to back, a moment apart, so this many failures take a second rather than one interval each.",
                         value: count(\.failuresToOffline), range: 1...10, step: 1, unit: "failed checks")
                 Divider()
                 RuleRow(title: "Online again after",

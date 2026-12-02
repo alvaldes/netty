@@ -60,8 +60,24 @@ enum SettingsSnapshot {
         hosting.layoutSubtreeIfNeeded()
         // Let SwiftUI settle its first layout pass.
         RunLoop.main.run(until: Date().addingTimeInterval(0.3))
-        guard let bitmap = hosting.bitmapImageRepForCachingDisplay(in: hosting.bounds) else { return }
-        hosting.cacheDisplay(in: hosting.bounds, to: bitmap)
+        // Drawn at 2x by hand: a window that never reaches a display would otherwise
+        // cache at 1x and the shots would come out soft on a Retina screen.
+        let bounds = hosting.bounds
+        let scale: CGFloat = 2
+        guard let bitmap = NSBitmapImageRep(
+            bitmapDataPlanes: nil,
+            pixelsWide: Int(bounds.width * scale),
+            pixelsHigh: Int(bounds.height * scale),
+            bitsPerSample: 8,
+            samplesPerPixel: 4,
+            hasAlpha: true,
+            isPlanar: false,
+            colorSpaceName: .deviceRGB,
+            bytesPerRow: 0,
+            bitsPerPixel: 0
+        ) else { return }
+        bitmap.size = bounds.size
+        hosting.cacheDisplay(in: bounds, to: bitmap)
         try? bitmap.representation(using: .png, properties: [:])?.write(to: url)
     }
 }
