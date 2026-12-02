@@ -6,6 +6,12 @@ update notification and in Settings › General. Keep each bullet one short line
 about what a user gets. Write the next version's bullets under `## Unreleased`,
 then rename the heading to the version before tagging.
 
+## 1.2.0
+
+- A drop and a return are confirmed in seconds: the checks the rules need run back to back, a moment apart
+- While offline, Netty checks every 2 seconds instead of the interval you picked
+- Waking the Mac checks the connection at once instead of at the next check
+
 ## 1.1.0
 
 - Update notices: Netty tells you when a new version is out, with what it brings
